@@ -1,6 +1,6 @@
 {
   "name": "magpie-deepseek-ocr",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A Magpie tool for DeepSeek OCR with per-file approval",
   "type": "module",
   "main": "./index.mjs",

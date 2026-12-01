@@ -91,13 +91,15 @@ test('rejects missing, forged, declined, expired and out-of-scope grants before 
 
 test('concurrent calls consume a valid approval at most once', async (t) => {
   const f = await fixture(t);
-  const grant = await f.approve();
-  let uploads = 0;
-  const tool = createTool({ approvalDir: f.approvalDir, key: 'test-key', fetch: async () => { uploads++; return onePage(); } });
-  const args = { path: f.path, approval_id: grant.id };
-  const calls = await Promise.allSettled([tool.execute(args), tool.execute(args)]);
-  assert.equal(calls.filter((call) => call.status === 'fulfilled').length, 1);
-  assert.equal(uploads, 1);
+  for (let round = 0; round < 12; round++) {
+    const grant = await f.approve();
+    let uploads = 0;
+    const tool = createTool({ approvalDir: f.approvalDir, key: 'test-key', fetch: async () => { uploads++; return onePage(); } });
+    const args = { path: grant.path, approval_id: grant.id };
+    const calls = await Promise.allSettled(Array.from({ length: 12 }, () => tool.execute(args)));
+    assert.equal(uploads, 1, 'only one request reached the upstream');
+    assert.equal(calls.filter((call) => call.status === 'fulfilled').length, 1);
+  }
 });
 
 test('a redirected parent directory is outside the approved real path even if its file matches', async (t) => {

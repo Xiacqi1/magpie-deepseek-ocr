@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { constants } from 'node:fs';
-import { lstat, mkdir, open, realpath, unlink, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, open, readdir, realpath, rmdir, unlink, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { extname, isAbsolute, join } from 'node:path';
 
@@ -9,6 +9,7 @@ export const APPROVAL_DIR = join(homedir(), '.magpie-deepseek-ocr');
 export const MAX_PAGES = 5;
 const MAX_BYTES = 8 * 1024 * 1024;
 const GRANT_LIFETIME_MS = 10 * 60 * 1000;
+const USED_MARKER = /^\.used-[0-9a-f]{64}$/;
 const HASH = /^[0-9a-f]{64}$/;
 const UNSAFE_PATH_CHARS = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/;
 const MIME = { '.pdf': 'application/pdf', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg' };
@@ -109,6 +110,20 @@ async function checkApprovalDir(dir) {
   }
 }
 
+async function removeExpiredClaims(dir) {
+  const entries = await readdir(dir, { withFileTypes: true });
+  for (const entry of entries) {
+    if (!entry.isDirectory() || !USED_MARKER.test(entry.name)) continue;
+    const marker = join(dir, entry.name);
+    try {
+      const stat = await lstat(marker);
+      if (Date.now() - stat.mtimeMs >= GRANT_LIFETIME_MS) await rmdir(marker);
+    } catch {
+      // Another approval process may already have removed this marker.
+    }
+  }
+}
+
 export async function approveFile(input, { confirm, approvalDir = APPROVAL_DIR, now = Date.now }) {
   if (!isLocalPath(input)) throw problem('INVALID_PATH', 'Provide an absolute local file path.');
   const path = await canonicalPath(input);
@@ -124,6 +139,7 @@ export async function approveFile(input, { confirm, approvalDir = APPROVAL_DIR, 
   const grant = { pathHash: digest(path), sha256, pageCount, expires, destination: OCR_URL };
   await mkdir(approvalDir, { recursive: true, mode: 0o700 });
   await checkApprovalDir(approvalDir);
+  await removeExpiredClaims(approvalDir).catch(() => {});
   await writeFile(join(approvalDir, id), JSON.stringify(grant), { flag: 'wx', mode: 0o600 });
   return { id, path, expires };
 }
@@ -166,12 +182,16 @@ export async function readApprovedFile(args, { approvalDir, signal, key }) {
   if (grant.expires <= Date.now()) throw problem('APPROVAL_EXPIRED', 'Ask the user to approve this file again.');
   signal.throwIfAborted();
 
-  // Only one racing call can remove this approval before sending the checked bytes.
+  // Creating a new directory is exclusive across host processes. Keep the
+  // claim through expiration so callers that already read the grant lose too.
+  const claim = join(approvalDir, '.used-' + args.approval_id);
   try {
-    await unlink(grantPath);
+    await mkdir(claim, { mode: 0o700 });
   } catch (error) {
-    if (error.code === 'ENOENT') throw problem('APPROVAL_REQUIRED', 'This approval was already used.');
+    if (error.code === 'EEXIST') throw problem('APPROVAL_REQUIRED', 'This approval was already used.');
     throw problem('APPROVAL_STORE', 'The approval could not be consumed safely.');
   }
+  await unlink(grantPath).catch(() => {});
+  if (grant.expires <= Date.now()) throw problem('APPROVAL_EXPIRED', 'Ask the user to approve this file again.');
   return { bytes, mime, pageCount: grant.pageCount };
 }

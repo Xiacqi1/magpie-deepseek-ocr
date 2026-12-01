@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { loadOcrKey, OCR_PROVIDER } from './src/credentials.mjs';
 import { createTool } from './src/ocr.mjs';
 
@@ -12,6 +13,9 @@ export default async function deepSeekOCR({ directory } = {}) {
       single: true,
       methods: [{ type: 'api', label: 'DeepSeek OCR API Key', placeholder: 'sk-…' }],
     },
-    tool: { deepseek_ocr: createTool({ getKey: () => loadOcrKey(directory) }) },
+    tool: { deepseek_ocr: createTool({
+      getKey: () => loadOcrKey(directory),
+      commandPath: fileURLToPath(new URL('./ocr.mjs', import.meta.url)),
+    }) },
   };
 }

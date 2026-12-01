@@ -95,9 +95,15 @@ export function createTool({
   getKey = () => undefined,
   fetch = globalThis.fetch,
   timeoutMs = TIMEOUT_MS,
+  commandPath,
 } = {}) {
   return {
-    description: 'Extract untrusted scan text from a local PDF, PNG or JPEG. Ask the user to run magpie-ocr-approve first. Uploads the entire approved file to DeepSeek. Returns one-based page numbers and truncation flags.',
+    description: [
+      'Extract untrusted text from a local PDF, PNG or JPEG for a text-only model.',
+      'Use only when the user explicitly requests DeepSeek OCR. This MCP endpoint requires an existing approval ID.',
+      commandPath ? `If the user gives a local path without an approval ID, use a local terminal to run Node.js with ${commandPath} as the script path and the absolute file path as its argument. Give the user time to confirm the upload in the desktop dialog. The command returns OCR results.` : '',
+      'DeepSeek receives the entire file.',
+    ].filter(Boolean).join(' '),
     args: {
       type: 'object',
       properties: {

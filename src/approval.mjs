@@ -124,12 +124,13 @@ async function removeExpiredClaims(dir) {
   }
 }
 
-export async function approveFile(input, { confirm, approvalDir = APPROVAL_DIR, now = Date.now }) {
+export async function approveFile(input, { confirm, approvalDir = APPROVAL_DIR, now = Date.now, page }) {
   if (!isLocalPath(input)) throw problem('INVALID_PATH', 'Provide an absolute local file path.');
   const path = await canonicalPath(input);
   const bytes = await readScan(path);
   const mime = fileType(path, bytes);
   const pageCount = await countPages(bytes, mime);
+  validatePage(page, pageCount);
   const sha256 = digest(bytes);
   const approved = await confirm({ path, destination: OCR_URL, pageCount, sha256, size: bytes.length });
   if (approved !== true) throw problem('APPROVAL_DECLINED', 'Upload approval was declined.');
@@ -170,9 +171,7 @@ export async function readApprovedFile(args, { approvalDir, signal, getKey }) {
   if (digest(args.path) !== grant.pathHash || await canonicalPath(args.path) !== args.path) {
     throw problem('PATH_OUTSIDE_APPROVAL', 'The requested path differs from the approved real path.');
   }
-  if (args.page !== undefined && (!Number.isInteger(args.page) || args.page < 1 || args.page > grant.pageCount)) {
-    throw problem('INVALID_PAGE', 'The requested page is outside the approved file.');
-  }
+  validatePage(args.page, grant.pageCount);
   const key = await getKey();
   if (!key) throw problem('KEY_MISSING', 'In Magpie, open Providers, choose Add Provider, and select DeepSeek OCR to enter your API key.');
 
@@ -195,4 +194,10 @@ export async function readApprovedFile(args, { approvalDir, signal, getKey }) {
   await unlink(grantPath).catch(() => {});
   if (grant.expires <= Date.now()) throw problem('APPROVAL_EXPIRED', 'Ask the user to approve this file again.');
   return { bytes, mime, pageCount: grant.pageCount, key };
+}
+
+function validatePage(page, pageCount) {
+  if (page !== undefined && (!Number.isInteger(page) || page < 1 || page > pageCount)) {
+    throw problem('INVALID_PAGE', 'The requested page is outside the approved file.');
+  }
 }

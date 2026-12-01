@@ -57,7 +57,8 @@ export async function runOcrCommand(path, page, {
   } catch {
     throw problem('MAGPIE_UNAVAILABLE', 'Start Magpie and make sure the magpie command is on PATH.');
   }
-  const names = [...new Set([...listing.matchAll(/^[ \t]*((?:[A-Za-z0-9_-]+_)?deepseek_ocr)(?=\s|$)/gm)].map((match) => match[1]))];
+  const toolName = /^[ \t]*((?:[A-Za-z0-9_-]+_)?deepseek_ocr(?:_\d+)?)(?=\s|$)/gm;
+  const names = [...listing.matchAll(toolName)].map((match) => match[1]);
   if (!names.length) throw problem('OCR_TOOL_NOT_FOUND', 'Enable this plugin in Magpie and run magpie tools to verify it.');
   if (names.length > 1) throw problem('OCR_TOOL_AMBIGUOUS', 'Enable only one DeepSeek OCR tool in Magpie.');
 

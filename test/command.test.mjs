@@ -60,7 +60,7 @@ test('rejection, invalid pages, and an ambiguous tool list never make an OCR req
   await assert.rejects(runOcrCommand(path, 2, { approvalDir, runMagpie, confirm: async () => assert.fail('unexpected prompt') }), /INVALID_PAGE/);
   await assert.rejects(runOcrCommand(path, undefined, {
     approvalDir,
-    runMagpie: async (args) => args[0] === 'status' ? status : `${listing}  second_deepseek_ocr   Another matching tool.`,
+    runMagpie: async (args) => args[0] === 'status' ? status : `${listing}  idea-product_deepseek_ocr_2   Another matching tool.`,
     confirm: async () => assert.fail('unexpected prompt'),
   }), /OCR_TOOL_AMBIGUOUS/);
 });

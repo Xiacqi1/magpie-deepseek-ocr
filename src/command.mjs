@@ -1,88 +1,52 @@
-import { execFile } from 'node:child_process';
 import { unlink } from 'node:fs/promises';
 import { join } from 'node:path';
-import { promisify } from 'node:util';
 import { APPROVAL_DIR, approveFile, problem } from './approval.mjs';
 import { confirmUpload } from './confirmation.mjs';
+import { connectMagpie } from './magpie.mjs';
 
-const run = promisify(execFile);
+const toolName = /^(?:[A-Za-z0-9_-]+_)?deepseek_ocr(?:_\d+)?$/;
 
-async function runLocalMagpie(args, gateway) {
-  const { stdout } = await run('magpie', args, {
-    encoding: 'utf8',
-    env: { ...process.env, MAGPIE_GATEWAY: gateway ?? '', NO_COLOR: '1' },
-    maxBuffer: 8 * 1024 * 1024,
-    timeout: args[0] === 'tool' ? 65000 : 10000,
-    windowsHide: true,
-  });
-  return stdout;
-}
-
-async function localGateway(runMagpie) {
-  let status;
-  try {
-    status = JSON.parse(await runMagpie(['status', '--json']));
-  } catch {
-    throw problem('MAGPIE_UNAVAILABLE', 'Start Magpie and make sure the magpie command is on PATH.');
+function readAnswer(answer, approvalId) {
+  const content = answer?.content?.[0];
+  if (content?.type === 'text' && typeof content.text === 'string') {
+    if (answer.isError) throw new Error(content.text.replaceAll(approvalId, '[redacted]'));
+    try {
+      const result = JSON.parse(content.text);
+      if (Number.isInteger(result?.pageCount) && Array.isArray(result.pages)) return result;
+    } catch {
+      // The OCR tool returns one JSON object in the MCP text result.
+    }
   }
-  if (!status?.running) throw problem('MAGPIE_UNAVAILABLE', 'Start the local Magpie gateway before using OCR.');
-  const gateway = URL.canParse(status.url) ? new URL(status.url) : undefined;
-  if (!gateway || !['http:', 'https:'].includes(gateway.protocol) ||
-      !['127.0.0.1', '[::1]'].includes(gateway.hostname) || gateway.username || gateway.password) {
-    throw problem('MAGPIE_NOT_LOCAL', 'Run this OCR command with a Magpie gateway on the same computer.');
-  }
-  return gateway.origin;
-}
-
-function readAnswer(output) {
-  try {
-    const answer = JSON.parse(output);
-    const text = answer?.content?.[0];
-    if (text?.type === 'text' && typeof text.text === 'string') return { text: text.text, isError: answer.isError === true };
-  } catch {
-    // A transport failure can return empty output instead of an MCP answer.
-  }
-  return undefined;
+  throw problem('OCR_INVALID_RESULT', 'Magpie returned an unreadable OCR result.');
 }
 
 export async function runOcrCommand(path, page, {
   approvalDir = APPROVAL_DIR,
   confirm = confirmUpload,
-  runMagpie = runLocalMagpie,
+  connect = connectMagpie,
 } = {}) {
-  const gateway = await localGateway(runMagpie);
+  const rpc = await connect();
   let listing;
   try {
-    listing = await runMagpie(['tools'], gateway);
+    listing = await rpc('tools/list');
   } catch {
-    throw problem('MAGPIE_UNAVAILABLE', 'Start Magpie and make sure the magpie command is on PATH.');
+    throw problem('MAGPIE_UNAVAILABLE', 'Could not list tools on the local Magpie gateway. Check that Magpie is running and serving Plugin tools.');
   }
-  const toolName = /^[ \t]*((?:[A-Za-z0-9_-]+_)?deepseek_ocr(?:_\d+)?)(?=\s|$)/gm;
-  const names = [...listing.matchAll(toolName)].map((match) => match[1]);
-  if (!names.length) throw problem('OCR_TOOL_NOT_FOUND', 'Enable this plugin in Magpie and run magpie tools to verify it.');
+  if (!Array.isArray(listing?.tools)) throw problem('OCR_INVALID_RESULT', 'Magpie returned an unreadable tool list.');
+  const names = listing.tools.map((tool) => tool?.name).filter((name) => typeof name === 'string' && toolName.test(name));
+  if (!names.length) throw problem('OCR_TOOL_NOT_FOUND', 'Enable this plugin in Magpie and check that Plugin tools is enabled.');
   if (names.length > 1) throw problem('OCR_TOOL_AMBIGUOUS', 'Enable only one DeepSeek OCR tool in Magpie.');
 
   const grant = await approveFile(path, { approvalDir, confirm, page });
-  const args = ['tool', names[0], `--path=${grant.path}`, `--approval_id=${grant.id}`, '--json'];
-  if (page !== undefined) args.push(`--page=${page}`);
+  const args = { path: grant.path, approval_id: grant.id };
+  if (page !== undefined) args.page = page;
   let answer;
   try {
-    answer = readAnswer(await runMagpie(args, gateway));
-  } catch (error) {
-    answer = readAnswer(error.stdout);
-    if (!answer?.isError) {
-      throw problem('MAGPIE_OCR_UNAVAILABLE', 'Magpie did not return an OCR result. The command did not retry.');
-    }
+    answer = await rpc('tools/call', { name: names[0], arguments: args });
+  } catch {
+    throw problem('MAGPIE_OCR_UNAVAILABLE', 'Magpie did not return an OCR result. The command did not retry.');
   } finally {
     await unlink(join(approvalDir, grant.id)).catch(() => {});
   }
-  if (!answer) throw problem('OCR_INVALID_RESULT', 'Magpie returned an unreadable OCR result.');
-  if (answer.isError) throw new Error(answer.text.replaceAll(grant.id, '[redacted]'));
-  try {
-    const result = JSON.parse(answer.text);
-    if (Number.isInteger(result?.pageCount) && Array.isArray(result.pages)) return result;
-  } catch {
-    // The OCR tool returns one JSON object in the MCP text result.
-  }
-  throw problem('OCR_INVALID_RESULT', 'Magpie returned an unreadable OCR result.');
+  return readAnswer(answer, grant.id);
 }

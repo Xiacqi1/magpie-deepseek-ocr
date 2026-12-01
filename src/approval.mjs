@@ -144,7 +144,7 @@ export async function approveFile(input, { confirm, approvalDir = APPROVAL_DIR, 
   return { id, path, expires };
 }
 
-export async function readApprovedFile(args, { approvalDir, signal, key }) {
+export async function readApprovedFile(args, { approvalDir, signal, getKey }) {
   if (typeof args?.approval_id !== 'string' || !HASH.test(args.approval_id)) {
     throw problem('APPROVAL_REQUIRED', 'Ask the user to approve this file with magpie-ocr-approve.');
   }
@@ -173,7 +173,8 @@ export async function readApprovedFile(args, { approvalDir, signal, key }) {
   if (args.page !== undefined && (!Number.isInteger(args.page) || args.page < 1 || args.page > grant.pageCount)) {
     throw problem('INVALID_PAGE', 'The requested page is outside the approved file.');
   }
-  if (!key) throw problem('KEY_MISSING', 'Set MAGPIE_DEEPSEEK_OCR_API_KEY in the Magpie process environment.');
+  const key = await getKey();
+  if (!key) throw problem('KEY_MISSING', 'In Magpie, open Providers, choose Add Provider, and select DeepSeek OCR to enter your API key.');
 
   signal.throwIfAborted();
   const bytes = await readScan(args.path);
@@ -193,5 +194,5 @@ export async function readApprovedFile(args, { approvalDir, signal, key }) {
   }
   await unlink(grantPath).catch(() => {});
   if (grant.expires <= Date.now()) throw problem('APPROVAL_EXPIRED', 'Ask the user to approve this file again.');
-  return { bytes, mime, pageCount: grant.pageCount };
+  return { bytes, mime, pageCount: grant.pageCount, key };
 }

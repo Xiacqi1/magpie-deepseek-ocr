@@ -16,14 +16,23 @@ magpie plugin builtin on tools
 
 保留克隆目录，Magpie 会从那里加载插件。确认插件在 **Plugins → Installed** 中已启用，然后从其 **Tools for agents** 面板启用并连接 MCP。手动配置的 MCP 客户端可使用插件卡片提供的地址，也可连接总入口 `http://127.0.0.1:3425/mcp/magpie/tools`，端口以 `magpie status` 为准。总入口和 MCP 路由器通常会给工具名加上插件前缀。
 
-给启动 Magpie 的进程设置环境变量 `MAGPIE_DEEPSEEK_OCR_API_KEY`，再重启 Magpie 及其插件进程。也可以在已经设置环境变量的终端里运行 `magpie serve`。先退出已运行的 Magpie 实例，确保终端启动的进程实际接管网关。启动后运行 `magpie tools` 确认列表有以 `deepseek_ocr` 结尾的工具。
+## 配置 DeepSeek API Key
 
-PowerShell 可用以下命令交互输入 Key，输入不会回显或进入命令历史：
+1. 打开 Magpie 的 **供应商 → 添加供应商**。
+2. 在 **来自插件** 一栏选择 **DeepSeek OCR**。
+3. 在 **DeepSeek OCR API Key** 密码框中输入密钥，点击 **登录**。
 
-```powershell
-$env:MAGPIE_DEEPSEEK_OCR_API_KEY = Read-Host 'DeepSeek OCR API Key' -MaskInput
-magpie serve
+Magpie 将密钥保存在本机的插件登录凭证中。保存后，下一次 OCR 调用即可读取它，无需重启。要更换密钥，可以在 **DeepSeek OCR** 的账号卡片退出登录后重新添加。验证密钥需执行一次已授权的 OCR 请求。Magpie 0.1.5169 的本地插件登录入口受 **设置 → 隐私** 中账号发现开关控制。若表单提示订阅账号已关闭，可按需开启该设置，或继续使用已有的 `MAGPIE_DEEPSEEK_OCR_API_KEY` 环境变量。表单保存的密钥优先。
+
+已通过本地目录安装旧版的用户，更新目录后可重新启用插件，使 Magpie 重新加载登录入口。
+
+```sh
+git pull --ff-only
+magpie plugin off magpie-deepseek-ocr
+magpie plugin on magpie-deepseek-ocr
 ```
+
+如使用了其他目录名，以 `magpie plugin` 列出的名称为准。
 
 ## 提取文字
 

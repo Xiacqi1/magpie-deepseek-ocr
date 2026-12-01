@@ -92,6 +92,7 @@ function formatPages(result, pageCount, selectedPage) {
 export function createTool({
   approvalDir = APPROVAL_DIR,
   key = process.env.MAGPIE_DEEPSEEK_OCR_API_KEY?.trim(),
+  getKey = () => undefined,
   fetch = globalThis.fetch,
   timeoutMs = TIMEOUT_MS,
 } = {}) {
@@ -118,7 +119,7 @@ export function createTool({
           if (signal.aborted) abort();
           else signal.addEventListener('abort', abort, { once: true });
         });
-        return await Promise.race([aborted, recognize(args, { approvalDir, key, fetch, signal })]);
+        return await Promise.race([aborted, recognize(args, { approvalDir, getKey: async () => (await getKey()) || key, fetch, signal })]);
       } finally {
         clearTimeout(timer);
         signal.removeEventListener('abort', abort);
@@ -127,9 +128,9 @@ export function createTool({
   };
 }
 
-async function recognize(args, { approvalDir, key, fetch, signal }) {
+async function recognize(args, { approvalDir, getKey, fetch, signal }) {
   signal.throwIfAborted();
-  const { bytes, mime, pageCount } = await readApprovedFile(args, { approvalDir, key, signal });
+  const { bytes, mime, pageCount, key } = await readApprovedFile(args, { approvalDir, getKey, signal });
   signal.throwIfAborted();
   const form = new FormData();
   form.set('purpose', 'text_recognition');

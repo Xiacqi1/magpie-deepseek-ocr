@@ -1,12 +1,12 @@
 {
   "name": "magpie-deepseek-ocr",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "A Magpie tool for DeepSeek OCR with per-file approval",
   "type": "module",
   "main": "./index.mjs",
   "bin": { "magpie-ocr-approve": "./approve.mjs" },
   "files": ["index.mjs", "approve.mjs", "src/"],
   "engines": { "node": ">=22" },
-  "scripts": { "test": "node --test", "check": "node --check index.mjs && node --check approve.mjs && node --check src/approval.mjs && node --check src/ocr.mjs" },
+  "scripts": { "test": "node --test", "check": "node --check index.mjs && node --check approve.mjs && node --check src/approval.mjs && node --check src/ocr.mjs && node --check src/credentials.mjs" },
   "dependencies": { "pdf-lib": "1.17.1" }
 }
